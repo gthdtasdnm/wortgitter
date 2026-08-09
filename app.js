@@ -208,6 +208,7 @@ $("helpList").innerHTML = [
   "<b>Doppelte Buchstaben</b> werden korrekt gezählt: hat das Wort nur ein E, wird auch nur ein E eingefärbt.",
   "<b>Geprüft wird gegen dieselbe CC0-Wortliste wie bei Wortleger</b> – gelöst wird aber nur mit Wörtern, die man kennt.",
   "<b>Dein Stand bleibt in diesem Browser</b>, samt Serie. Nichts davon geht an einen Server.",
+  "<b>Es gibt keinen Server.</b> Das Spiel läuft ganz bei dir – und damit steht das Wort des Tages im Quelltext dieser Seite. Wer nachschaut, kann das tun; es betrügt nur sich selbst. Ein Server nur zum Verstecken eines Wortes wäre die Sache nicht wert.",
 ].map((h) => `<li>${h}</li>`).join("");
 $("helpBtn").onclick = () => { $("help").hidden = false; };
 $("helpClose").onclick = () => { $("help").hidden = true; };
