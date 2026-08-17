@@ -312,8 +312,19 @@ h1, h2, h3 { margin: 0; }
 
 /* ── Wortgitter ───────────────────────────────────────────────────────── */
 :root { --akzent: #52ffa8; --akzent2: #ffd447; }
-.wgitter { display: flex; flex-direction: column; gap: 6px; align-items: center; }
-.wzeile { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(100%, 320px); }
+/* Die Breite gehört an das Gitter, nicht an die Zeile.
+   Vorher stand `width: min(100%, 320px)` an `.wzeile`. Deren „100 %" ist die
+   Breite von `.wgitter` – und die stand als Flex-Element mit `align-items:
+   center` auf Inhaltsbreite. Leere Kästchen haben keinen Inhalt, also war das
+   Gitter am Anfang schmal und wuchs erst, als Buchstaben drinstanden: „auf dem
+   Handy ist das Wort zu klein, erst nach dem Schreiben wird es richtig
+   skaliert" (Bugreport 7). Jetzt misst das Gitter selbst, und die Zeile füllt
+   es aus. */
+.wgitter {
+  display: flex; flex-direction: column; gap: 6px; align-items: center;
+  width: min(100%, 320px);
+}
+.wzeile { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
 .wk {
   aspect-ratio: 1; border: 2px solid var(--line); border-radius: 8px;
   display: flex; align-items: center; justify-content: center;

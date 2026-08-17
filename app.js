@@ -29,11 +29,31 @@ function heuteNr() {
 const TAG = heuteNr();
 const WORT = LOESUNGEN[TAG % LOESUNGEN.length];
 
-const S = { zeilen: [], eingabe: "", fertig: false, gewonnen: false };
+const S = { wort: WORT, uebung: false, zeilen: [], eingabe: "", fertig: false, gewonnen: false };
 
 // ---------------------------------------------------------------- Speicher
+//
+// Zwei Stände nebeneinander, und das ist Absicht. Das Wort des Tages ist für
+// alle dasselbe und zählt für die Serie – davon gibt es genau eins pro Tag.
+// Wer trotzdem weiterspielen will, bekommt Übungswörter (Bugreport 9: „neues
+// Spiel anfangen Knopf fehlt"). Die laufen unter eigenem Schlüssel, damit ein
+// Übungswort den Tagesstand nicht überschreibt – und sie zählen nicht mit,
+// sonst wäre die Serie beliebig hochspielbar und damit nichts mehr wert.
 const SKEY = "wortgitter-stand";
+const UKEY = "wortgitter-uebung";
+
 function laden() {
+  try {
+    const u = JSON.parse(localStorage.getItem(UKEY) ?? "null");
+    if (u && typeof u.wort === "string" && u.wort.length === LAENGE) {
+      S.uebung = true;
+      S.wort = u.wort;
+      S.zeilen = u.zeilen ?? [];
+      S.fertig = !!u.fertig;
+      S.gewonnen = !!u.gewonnen;
+      return;
+    }
+  } catch { /* kaputter Eintrag: dann eben das Tageswort */ }
   try {
     const g = JSON.parse(localStorage.getItem(SKEY) ?? "null");
     if (g && g.tag === TAG) {
@@ -43,10 +63,41 @@ function laden() {
     }
   } catch { /* kaputter Eintrag: dann eben von vorn */ }
 }
+
 const sichern = () =>
-  localStorage.setItem(SKEY, JSON.stringify({
-    tag: TAG, zeilen: S.zeilen, fertig: S.fertig, gewonnen: S.gewonnen,
-  }));
+  localStorage.setItem(
+    S.uebung ? UKEY : SKEY,
+    JSON.stringify(S.uebung
+      ? { wort: S.wort, zeilen: S.zeilen, fertig: S.fertig, gewonnen: S.gewonnen }
+      : { tag: TAG, zeilen: S.zeilen, fertig: S.fertig, gewonnen: S.gewonnen }),
+  );
+
+/** Übungswort: irgendeins aus der Liste, nur nicht das von heute. */
+function uebungAn() {
+  let w = WORT;
+  while (w === WORT) w = LOESUNGEN[Math.floor(Math.random() * LOESUNGEN.length)];
+  S.uebung = true;
+  S.wort = w;
+  S.zeilen = [];
+  S.eingabe = "";
+  S.fertig = false;
+  S.gewonnen = false;
+  sichern();
+  zeichne();
+}
+
+/** Zurück zum Wort des Tages – der Übungsstand wird dabei weggeworfen. */
+function tageswort() {
+  localStorage.removeItem(UKEY);
+  S.uebung = false;
+  S.wort = WORT;
+  S.zeilen = [];
+  S.eingabe = "";
+  S.fertig = false;
+  S.gewonnen = false;
+  laden();
+  zeichne();
+}
 
 function statistik(gewonnen, versuche) {
   const st = JSON.parse(localStorage.getItem("wortgitter-stat") ?? '{"gespielt":0,"gewonnen":0,"serie":0,"beste":0}');
@@ -71,8 +122,8 @@ function bewerte(versuch) {
   const rest = {};
   const wert = new Array(LAENGE).fill("weg");
   for (let i = 0; i < LAENGE; i++) {
-    if (versuch[i] === WORT[i]) wert[i] = "treffer";
-    else rest[WORT[i]] = (rest[WORT[i]] ?? 0) + 1;
+    if (versuch[i] === S.wort[i]) wert[i] = "treffer";
+    else rest[S.wort[i]] = (rest[S.wort[i]] ?? 0) + 1;
   }
   for (let i = 0; i < LAENGE; i++) {
     if (wert[i] === "treffer") continue;
@@ -88,13 +139,15 @@ function absenden() {
   if (!GUELTIG.has(v)) return melde("Kenne ich nicht.");
   S.zeilen.push({ wort: v, wert: bewerte(v) });
   S.eingabe = "";
-  if (v === WORT) {
+  // Übungswörter zählen nicht für die Serie – sonst wäre sie beliebig
+  // hochspielbar und damit nichts mehr wert.
+  if (v === S.wort) {
     S.fertig = true;
     S.gewonnen = true;
-    statistik(true, S.zeilen.length);
+    if (!S.uebung) statistik(true, S.zeilen.length);
   } else if (S.zeilen.length >= VERSUCHE) {
     S.fertig = true;
-    statistik(false, 0);
+    if (!S.uebung) statistik(false, 0);
   }
   sichern();
   zeichne();
@@ -124,9 +177,12 @@ function buchstabenstand() {
 
 function zeichne() {
   const stat = JSON.parse(localStorage.getItem("wortgitter-stat") ?? "null");
-  $("stand").innerHTML = stat
-    ? `Serie <b>${stat.serie}</b> · ${stat.gewonnen}/${stat.gespielt}`
-    : `Versuch <b>${S.zeilen.length + (S.fertig ? 0 : 1)}</b>/${VERSUCHE}`;
+  $("stand").innerHTML = S.uebung
+    ? `Übung · Versuch <b>${Math.min(S.zeilen.length + (S.fertig ? 0 : 1), VERSUCHE)}</b>/${VERSUCHE}`
+    : stat
+      ? `Serie <b>${stat.serie}</b> · ${stat.gewonnen}/${stat.gespielt}`
+      : `Versuch <b>${S.zeilen.length + (S.fertig ? 0 : 1)}</b>/${VERSUCHE}`;
+  zeichneAktionen();
 
   const b = $("buehne");
   b.innerHTML = "";
@@ -152,22 +208,33 @@ function zeichne() {
 
   if (S.fertig) {
     const box = el("div", "fertigbox");
-    box.append(el("h2", null, S.gewonnen ? "Gefunden!" : WORT));
-    box.append(el("p", "hintline", S.gewonnen
-      ? `${S.zeilen.length} von ${VERSUCHE} Versuchen. Morgen gibt es ein neues Wort.`
-      : "Heute nicht. Morgen gibt es ein neues Wort."));
-    const teilen = el("button", "btn", "Ergebnis kopieren");
-    teilen.onclick = async () => {
-      const bild = S.zeilen
-        .map((z) => z.wert.map((w) => (w === "treffer" ? "🟩" : w === "drin" ? "🟨" : "⬛")).join(""))
-        .join("\n");
-      const text = `Wortgitter ${S.gewonnen ? S.zeilen.length : "X"}/${VERSUCHE}\n${bild}\ninf-zeus.de/wortgitter/`;
-      try {
-        await navigator.clipboard.writeText(text);
-        melde("Kopiert.");
-      } catch { melde(text); }
-    };
-    box.append(teilen);
+    box.append(el("h2", null, S.gewonnen ? "Gefunden!" : S.wort));
+    box.append(el("p", "hintline", S.uebung
+      ? (S.gewonnen
+        ? `${S.zeilen.length} von ${VERSUCHE} Versuchen. Übung – zählt nicht für die Serie.`
+        : "Daneben. Übung – zählt nicht für die Serie.")
+      : S.gewonnen
+        ? `${S.zeilen.length} von ${VERSUCHE} Versuchen. Morgen gibt es ein neues Wort.`
+        : "Heute nicht. Morgen gibt es ein neues Wort."));
+    // Geteilt wird nur das Tageswort: nur dort haben alle dasselbe gespielt,
+    // und nur dort sagt die Zahl der Versuche etwas aus.
+    if (!S.uebung) {
+      const teilen = el("button", "btn", "Ergebnis kopieren");
+      teilen.onclick = async () => {
+        const bild = S.zeilen
+          .map((z) => z.wert.map((w) => (w === "treffer" ? "🟩" : w === "drin" ? "🟨" : "⬛")).join(""))
+          .join("\n");
+        const text = `Wortgitter ${S.gewonnen ? S.zeilen.length : "X"}/${VERSUCHE}\n${bild}\ninf-zeus.de/wortgitter/`;
+        try {
+          await navigator.clipboard.writeText(text);
+          melde("Kopiert.");
+        } catch { melde(text); }
+      };
+      box.append(teilen);
+    }
+    const weiter = el("button", "btn primary", S.uebung ? "Noch eins" : "Neues Wort");
+    weiter.onclick = uebungAn;
+    box.append(weiter);
     b.append(box);
   }
 
@@ -189,7 +256,29 @@ function zeichne() {
   }
   b.append(tast);
 
-  if (!S.fertig) $("hint").textContent = "Ein Wort pro Tag – für alle dasselbe.";
+  if (!S.fertig) {
+    $("hint").textContent = S.uebung
+      ? "Übungswort – zählt nicht für die Serie."
+      : "Ein Wort pro Tag – für alle dasselbe.";
+  }
+}
+
+/**
+ * Die Knopfleiste unter dem Gitter. Sie steht immer da, nicht erst am Ende:
+ * wer ein Wort nicht lösen will, soll nicht erst sechsmal raten müssen, um
+ * weiterspielen zu können (Bugreport 9).
+ */
+function zeichneAktionen() {
+  const box = $("aktionen");
+  box.innerHTML = "";
+  const neu = el("button", "btn", S.uebung ? "Nächstes Wort" : "Neues Wort");
+  neu.onclick = uebungAn;
+  box.append(neu);
+  if (S.uebung) {
+    const zurueck = el("button", "btn ghost", "Zum Wort des Tages");
+    zurueck.onclick = tageswort;
+    box.append(zurueck);
+  }
 }
 
 addEventListener("keydown", (e) => {
@@ -207,6 +296,8 @@ $("helpList").innerHTML = [
   "<b>Grün:</b> Buchstabe steht richtig. <b>Gelb:</b> kommt vor, aber woanders. <b>Grau:</b> kommt nicht vor.",
   "<b>Doppelte Buchstaben</b> werden korrekt gezählt: hat das Wort nur ein E, wird auch nur ein E eingefärbt.",
   "<b>Geprüft wird gegen dieselbe CC0-Wortliste wie bei Wortleger</b> – gelöst wird aber nur mit Wörtern, die man kennt.",
+  // Backticks, nicht Anführungszeichen: „…" beendet einen "…"-String zu früh.
+  `<b>Weiterspielen geht immer:</b> <i>Neues Wort</i> gibt ein Übungswort – so viele, wie du willst. Sie zählen nicht für die Serie, sonst wäre die nichts mehr wert. <i>Zum Wort des Tages</i> bringt dich zurück.`,
   "<b>Dein Stand bleibt in diesem Browser</b>, samt Serie. Nichts davon geht an einen Server.",
   "<b>Es gibt keinen Server.</b> Das Spiel läuft ganz bei dir – und damit steht das Wort des Tages im Quelltext dieser Seite. Wer nachschaut, kann das tun; es betrügt nur sich selbst. Ein Server nur zum Verstecken eines Wortes wäre die Sache nicht wert.",
 ].map((h) => `<li>${h}</li>`).join("");
