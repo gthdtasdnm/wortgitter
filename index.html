@@ -20,20 +20,22 @@
       <button id="helpBtn" class="btn ghost sm" type="button">?</button>
     </div>
   </header>
-  <p class="tag klein">Fünf Buchstaben, sechs Versuche, ein Wort pro Tag.</p>
+  <p class="tag klein" data-t="wortgitter.tag">Fünf Buchstaben, sechs Versuche, ein Wort pro Tag.</p>
 
   <div id="einstellung" class="soloeinstellung"></div>
   <main id="buehne" class="solobuehne"></main>
   <div id="aktionen" class="aktionen"></div>
   <p id="hint" class="hintline"></p>
-  <p class="hintline"><a class="zurueck" href="/spiele/">← Alle Spiele</a></p>
+  <p class="hintline"><a class="zurueck" href="/spiele/" data-t="wortgitter.alleSpiele">← Alle Spiele</a></p>
+  <!-- Fuellt sprache.js; ohne JavaScript bleibt er leer. -->
+  <div data-sprachwahl aria-label="Sprache"></div>
 </div>
 
 <div id="help" hidden>
   <div class="help-inner">
-    <h2>So läuft das</h2>
+    <h2 data-t="wortgitter.soLaeuft">So läuft das</h2>
     <ul id="helpList"></ul>
-    <button id="helpClose" class="btn" type="button">Alles klar</button>
+    <button id="helpClose" class="btn" type="button" data-t="wortgitter.allesKlar">Alles klar</button>
   </div>
 </div>
 

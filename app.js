@@ -8,6 +8,13 @@
 // die Sache nicht wert.
 
 import { GUELTIG, LOESUNGEN } from "./woerter.js";
+import { starteSprache, t } from "./sprache.js";
+import { WOERTER } from "./texte.js";
+
+// Vor allem, was zeichnet. Deutsch steht im HTML und in den Aufrufen hier.
+// **Die Woerter selbst bleiben deutsch** - das Spiel besteht aus ihnen, eine
+// tuerkische Fassung braeuchte eine eigene Wortliste (doku/sprachen.md).
+starteSprache(WOERTER);
 
 const $ = (id) => document.getElementById(id);
 const el = (t, c, x) => {
@@ -135,8 +142,8 @@ function bewerte(versuch) {
 function absenden() {
   if (S.fertig) return;
   const v = S.eingabe.toUpperCase();
-  if (v.length !== LAENGE) return melde("Fünf Buchstaben.");
-  if (!GUELTIG.has(v)) return melde("Kenne ich nicht.");
+  if (v.length !== LAENGE) return melde(t("wg.fuenf", {}, "Fünf Buchstaben."));
+  if (!GUELTIG.has(v)) return melde(t("wg.unbekannt", {}, "Kenne ich nicht."));
   S.zeilen.push({ wort: v, wert: bewerte(v) });
   S.eingabe = "";
   // Übungswörter zählen nicht für die Serie – sonst wäre sie beliebig
@@ -178,10 +185,14 @@ function buchstabenstand() {
 function zeichne() {
   const stat = JSON.parse(localStorage.getItem("wortgitter-stat") ?? "null");
   $("stand").innerHTML = S.uebung
-    ? `Übung · Versuch <b>${Math.min(S.zeilen.length + (S.fertig ? 0 : 1), VERSUCHE)}</b>/${VERSUCHE}`
+    ? `${t("wg.uebung", {}, "Übung")} · ${t("wg.versuch", {}, "Versuch")} <b>${
+      Math.min(S.zeilen.length + (S.fertig ? 0 : 1), VERSUCHE)
+    }</b>/${VERSUCHE}`
     : stat
-      ? `Serie <b>${stat.serie}</b> · ${stat.gewonnen}/${stat.gespielt}`
-      : `Versuch <b>${S.zeilen.length + (S.fertig ? 0 : 1)}</b>/${VERSUCHE}`;
+      ? `${t("wg.serie", {}, "Serie")} <b>${stat.serie}</b> · ${stat.gewonnen}/${stat.gespielt}`
+      : `${t("wg.versuch", {}, "Versuch")} <b>${
+        S.zeilen.length + (S.fertig ? 0 : 1)
+      }</b>/${VERSUCHE}`;
   zeichneAktionen();
 
   const b = $("buehne");
@@ -208,18 +219,20 @@ function zeichne() {
 
   if (S.fertig) {
     const box = el("div", "fertigbox");
-    box.append(el("h2", null, S.gewonnen ? "Gefunden!" : S.wort));
+    box.append(el("h2", null, S.gewonnen ? t("wg.gefunden", {}, "Gefunden!") : S.wort));
     box.append(el("p", "hintline", S.uebung
       ? (S.gewonnen
-        ? `${S.zeilen.length} von ${VERSUCHE} Versuchen. Übung – zählt nicht für die Serie.`
-        : "Daneben. Übung – zählt nicht für die Serie.")
+        ? t("wg.uebungGewonnen", { n: S.zeilen.length, von: VERSUCHE },
+          `${S.zeilen.length} von ${VERSUCHE} Versuchen. Übung – zählt nicht für die Serie.`)
+        : t("wg.uebungDaneben", {}, "Daneben. Übung – zählt nicht für die Serie."))
       : S.gewonnen
-        ? `${S.zeilen.length} von ${VERSUCHE} Versuchen. Morgen gibt es ein neues Wort.`
-        : "Heute nicht. Morgen gibt es ein neues Wort."));
+      ? t("wg.tagGewonnen", { n: S.zeilen.length, von: VERSUCHE },
+        `${S.zeilen.length} von ${VERSUCHE} Versuchen. Morgen gibt es ein neues Wort.`)
+      : t("wg.tagDaneben", {}, "Heute nicht. Morgen gibt es ein neues Wort.")));
     // Geteilt wird nur das Tageswort: nur dort haben alle dasselbe gespielt,
     // und nur dort sagt die Zahl der Versuche etwas aus.
     if (!S.uebung) {
-      const teilen = el("button", "btn", "Ergebnis kopieren");
+      const teilen = el("button", "btn", t("wg.kopieren", {}, "Ergebnis kopieren"));
       teilen.onclick = async () => {
         const bild = S.zeilen
           .map((z) => z.wert.map((w) => (w === "treffer" ? "🟩" : w === "drin" ? "🟨" : "⬛")).join(""))
@@ -227,12 +240,13 @@ function zeichne() {
         const text = `Wortgitter ${S.gewonnen ? S.zeilen.length : "X"}/${VERSUCHE}\n${bild}\ninf-zeus.de/wortgitter/`;
         try {
           await navigator.clipboard.writeText(text);
-          melde("Kopiert.");
+          melde(t("wg.kopiert", {}, "Kopiert."));
         } catch { melde(text); }
       };
       box.append(teilen);
     }
-    const weiter = el("button", "btn primary", S.uebung ? "Noch eins" : "Neues Wort");
+    const weiter = el("button", "btn primary",
+      S.uebung ? t("wg.nochEins", {}, "Noch eins") : t("wg.neuesWort", {}, "Neues Wort"));
     weiter.onclick = uebungAn;
     box.append(weiter);
     b.append(box);
@@ -258,8 +272,8 @@ function zeichne() {
 
   if (!S.fertig) {
     $("hint").textContent = S.uebung
-      ? "Übungswort – zählt nicht für die Serie."
-      : "Ein Wort pro Tag – für alle dasselbe.";
+      ? t("wg.uebungHint", {}, "Übungswort – zählt nicht für die Serie.")
+      : t("wg.tagHint", {}, "Ein Wort pro Tag – für alle dasselbe.");
   }
 }
 
@@ -271,11 +285,12 @@ function zeichne() {
 function zeichneAktionen() {
   const box = $("aktionen");
   box.innerHTML = "";
-  const neu = el("button", "btn", S.uebung ? "Nächstes Wort" : "Neues Wort");
+  const neu = el("button", "btn",
+    S.uebung ? t("wg.naechstes", {}, "Nächstes Wort") : t("wg.neuesWort", {}, "Neues Wort"));
   neu.onclick = uebungAn;
   box.append(neu);
   if (S.uebung) {
-    const zurueck = el("button", "btn ghost", "Zum Wort des Tages");
+    const zurueck = el("button", "btn ghost", t("wg.zumTageswort", {}, "Zum Wort des Tages"));
     zurueck.onclick = tageswort;
     box.append(zurueck);
   }
@@ -291,16 +306,24 @@ addEventListener("keydown", (e) => {
   }
 });
 
-$("helpList").innerHTML = [
-  "<b>Ein Wort mit fünf Buchstaben</b>, sechs Versuche. Jeden Tag ein neues – und für alle dasselbe.",
-  "<b>Grün:</b> Buchstabe steht richtig. <b>Gelb:</b> kommt vor, aber woanders. <b>Grau:</b> kommt nicht vor.",
-  "<b>Doppelte Buchstaben</b> werden korrekt gezählt: hat das Wort nur ein E, wird auch nur ein E eingefärbt.",
-  "<b>Geprüft wird gegen dieselbe CC0-Wortliste wie bei Wortleger</b> – gelöst wird aber nur mit Wörtern, die man kennt.",
+const HILFE = [
+  ["wg.h1", "<b>Ein Wort mit fünf Buchstaben</b>, sechs Versuche. Jeden Tag ein neues – und für alle dasselbe."],
+  ["wg.h2", "<b>Grün:</b> Buchstabe steht richtig. <b>Gelb:</b> kommt vor, aber woanders. <b>Grau:</b> kommt nicht vor."],
+  ["wg.h3", "<b>Doppelte Buchstaben</b> werden korrekt gezählt: hat das Wort nur ein E, wird auch nur ein E eingefärbt."],
+  ["wg.h4", "<b>Geprüft wird gegen dieselbe CC0-Wortliste wie bei Wortleger</b> – gelöst wird aber nur mit Wörtern, die man kennt."],
   // Backticks, nicht Anführungszeichen: „…" beendet einen "…"-String zu früh.
-  `<b>Weiterspielen geht immer:</b> <i>Neues Wort</i> gibt ein Übungswort – so viele, wie du willst. Sie zählen nicht für die Serie, sonst wäre die nichts mehr wert. <i>Zum Wort des Tages</i> bringt dich zurück.`,
-  "<b>Dein Stand bleibt in diesem Browser</b>, samt Serie. Nichts davon geht an einen Server.",
-  "<b>Es gibt keinen Server.</b> Das Spiel läuft ganz bei dir – und damit steht das Wort des Tages im Quelltext dieser Seite. Wer nachschaut, kann das tun; es betrügt nur sich selbst. Ein Server nur zum Verstecken eines Wortes wäre die Sache nicht wert.",
-].map((h) => `<li>${h}</li>`).join("");
+  ["wg.h5", `<b>Weiterspielen geht immer:</b> <i>Neues Wort</i> gibt ein Übungswort – so viele, wie du willst. Sie zählen nicht für die Serie, sonst wäre die nichts mehr wert. <i>Zum Wort des Tages</i> bringt dich zurück.`],
+  ["wg.h6", "<b>Dein Stand bleibt in diesem Browser</b>, samt Serie. Nichts davon geht an einen Server."],
+  ["wg.h7", "<b>Es gibt keinen Server.</b> Das Spiel läuft ganz bei dir – und damit steht das Wort des Tages im Quelltext dieser Seite. Wer nachschaut, kann das tun; es betrügt nur sich selbst. Ein Server nur zum Verstecken eines Wortes wäre die Sache nicht wert."],
+  ["wg.h8", "<b>Gespielt wird auf Deutsch.</b> Die Wörter sind der Inhalt dieses Spiels – eine andere Sprache bräuchte eine eigene Wortliste. Die Oberfläche drumherum gibt es dreisprachig."],
+];
+
+const zeichneHilfe = () => {
+  $("helpList").innerHTML = HILFE.map(([k, d]) => `<li>${t(k, {}, d)}</li>`).join("");
+};
+zeichneHilfe();
+
+document.addEventListener("sprachwechsel", () => { zeichneHilfe(); zeichne(); });
 $("helpBtn").onclick = () => { $("help").hidden = false; };
 $("helpClose").onclick = () => { $("help").hidden = true; };
 
